@@ -71,9 +71,12 @@ function init() {
 document.querySelectorAll("nav button").forEach(
   (b) =>
     (b.onclick = () => {
-      tab = b.dataset.t;
-      render();
-      scrollTo(0, 0);
+      if (b.dataset.t === tab) return;
+      leaveNote(() => {
+        tab = b.dataset.t;
+        render();
+        scrollTo(0, 0);
+      });
     }),
 );
 function render() {
@@ -85,15 +88,19 @@ function render() {
   $("#m").innerHTML = tab === "home" ? home() : tab === "note" ? note() : tab === "graf" ? graf() : piano();
   animateView();
   if (tab === "home") bindSwipe();
-  if (tab === "note") bindNote();
+  if (tab === "note") {
+    bindNote();
+    NB = JSON.stringify(collectDay());
+  }
   if (tab === "graf") bindGraf();
 }
-window.go = (k) => {
-  sel = k;
-  tab = "note";
-  render();
-  scrollTo(0, 0);
-};
+window.go = (k) =>
+  leaveNote(() => {
+    sel = k;
+    tab = "note";
+    render();
+    scrollTo(0, 0);
+  });
 
 /* ---------- animazioni (anime.js) ---------- */
 const AN = window.anime;
@@ -504,7 +511,7 @@ function setHtml() {
 <div class="dbt"><button class="b" id="imb">Importa dati</button><input type="file" id="imf" accept=".json,application/json" hidden><button class="b g" id="exf">Esporta backup</button></div>
 <p class="mu" id="imo" role="status"></p>
 <button class="lnk dz" id="clr">Cancella tutti i dati da questo telefono</button>
-<p class="mu ver">Versione dell’app: 2 dicembre 2026 (v8)</p>
+<p class="mu ver">Versione dell’app: 2 dicembre 2026 (v9)</p>
 <div class="lb">Tema</div>
 <div class="thg">${Object.entries(THEMES)
     .map(([k, t]) => {
@@ -1220,10 +1227,15 @@ const myFoodList = () =>
     : "";
 function bindNote() {
   $("#dt").onchange = (e) => {
-    if (e.target.value) {
-      sel = e.target.value;
-      render();
-    }
+    const v = e.target.value;
+    if (v && v !== sel)
+      leaveNote(
+        () => {
+          sel = v;
+          render();
+        },
+        () => (e.target.value = sel),
+      );
   };
   // menu a tendina: un pasto intero sostituisce il testo vuoto, un cibo si aggiunge in fondo
   document.querySelectorAll("button.pre").forEach((s) => (s.onclick = () => openFrq(s.dataset.for)));
@@ -1263,23 +1275,7 @@ function bindNote() {
     $("#nf_o").textContent = "Aggiunto: ora “" + n + "” viene contato";
   };
   $("#sv").onclick = async () => {
-    const o = {};
-    F.forEach((f) => {
-      if (f[0] === "allenamento") return;
-      const v = $("#f_" + f[0]).value.trim();
-      if (v) o[f[0]] = v;
-    });
-    const att = [...document.querySelectorAll("#trs .trr")]
-      .map((r) => ({ t: r.querySelector(".tr-t").value, min: num(r.querySelector(".tr-m").value), km: num(r.querySelector(".tr-km").value), kcal: num(r.querySelector(".tr-c").value), id: r.dataset.id || undefined, src: r.dataset.src || undefined }))
-      .filter((r) => r.t && (r.min || r.km || r.kcal))
-      .map((r) => Object.fromEntries(Object.entries(r).filter(([, v]) => v != null && v !== "")));
-    const note = $("#f_alln").value.trim(), txt = [att.map(trText).join(" + "), note].filter(Boolean).join("; ");
-    if (att.length) o.att = att;
-    if (att.length && note) o.alln = note;
-    if (txt) o.allenamento = txt;
-    if (Object.keys(o).length) S.g[sel] = o;
-    else delete S.g[sel];
-    await saveMonths([sel.slice(0, 7)]);
+    await saveDay();
     $("#ok").textContent = "Salvato";
   };
   $("#dl2").onclick = async () => {
@@ -1296,6 +1292,81 @@ function bindNote() {
     $("#io").textContent = ks.length + " giorni importati";
   };
 }
+// legge la giornata dal modulo, nello stesso formato in cui viene salvata
+function collectDay() {
+    const o = {};
+    F.forEach((f) => {
+      if (f[0] === "allenamento") return;
+      const v = $("#f_" + f[0]).value.trim();
+      if (v) o[f[0]] = v;
+    });
+    const att = [...document.querySelectorAll("#trs .trr")]
+      .map((r) => ({ t: r.querySelector(".tr-t").value, min: num(r.querySelector(".tr-m").value), km: num(r.querySelector(".tr-km").value), kcal: num(r.querySelector(".tr-c").value), id: r.dataset.id || undefined, src: r.dataset.src || undefined }))
+      .filter((r) => r.t && (r.min || r.km || r.kcal))
+      .map((r) => Object.fromEntries(Object.entries(r).filter(([, v]) => v != null && v !== "")));
+    const note = $("#f_alln").value.trim(), txt = [att.map(trText).join(" + "), note].filter(Boolean).join("; ");
+    if (att.length) o.att = att;
+    if (att.length && note) o.alln = note;
+    if (txt) o.allenamento = txt;
+    return o;
+}
+async function saveDay() {
+  const o = collectDay();
+  if (Object.keys(o).length) S.g[sel] = o;
+  else delete S.g[sel];
+  await saveMonths([sel.slice(0, 7)]);
+  NB = JSON.stringify(o);
+}
+/* ---------- modifiche non salvate ----------
+   NB è la giornata com'era all'apertura del modulo (o all'ultimo salvataggio):
+   se esci con qualcosa di diverso, ti chiede se salvare. */
+let NB = null;
+const noteDirty = () => tab === "note" && !!$("#sv") && NB != null && JSON.stringify(collectDay()) !== NB;
+function leaveNote(go, stay) {
+  if (!noteDirty()) return go();
+  let o = $("#uns");
+  if (!o) {
+    o = document.createElement("div");
+    o.id = "uns";
+    o.className = "sheet uns";
+    document.body.appendChild(o);
+  }
+  const td = dk(new Date()), quale = sel === td ? "per la giornata di oggi" : "per la giornata di " + lbl(sel);
+  o.innerHTML = `<div class="sh-in uns-in" role="alertdialog" aria-modal="true" aria-labelledby="uns-t" aria-describedby="uns-d">
+<div class="sh-hd"><h3 id="uns-t">Dati non salvati</h3><button class="x" aria-label="Resta qui senza uscire"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>
+<p id="uns-d">Hai dei dati non salvati ${esc(quale)}.</p><p class="uns-q">Vuoi salvare le modifiche?</p>
+<div class="frq-b"><button type="button" class="b ghost uns-n">No</button><button type="button" class="b uns-s">Sì</button></div></div>`;
+  const close = () => {
+    o.hidden = true;
+    document.body.style.overflow = "";
+  };
+  o.querySelector(".sh-hd .x").onclick = () => {
+    close();
+    stay && stay();
+  };
+  o.onclick = (e) => {
+    if (e.target === o) {
+      close();
+      stay && stay();
+    }
+  };
+  o.querySelector(".uns-n").onclick = () => {
+    close();
+    NB = null;
+    go();
+  };
+  o.querySelector(".uns-s").onclick = async () => {
+    await saveDay();
+    close();
+    go();
+  };
+  o.hidden = false;
+  document.body.style.overflow = "hidden";
+  o.querySelector(".uns-s").focus({ preventScroll: true });
+}
+addEventListener("beforeunload", (e) => {
+  if (noteDirty()) e.preventDefault();
+});
 // aggiorna la lista dei miei alimenti e le stime senza perdere quello che stai scrivendo
 function keepNote() {
   $("#myf .mfl")?.remove();
@@ -2022,9 +2093,11 @@ function clean(html) {
       if (x) x.click();
       else { o.hidden = true; document.body.style.overflow = ""; }
     } else if (tab !== "home") {
-      tab = "home";
-      render();
-      scrollTo(0, 0);
+      leaveNote(() => {
+        tab = "home";
+        render();
+        scrollTo(0, 0);
+      });
     } else if (HD) hdS(0);
     setTimeout(sync, 0);
   });

@@ -456,3 +456,9 @@ button.pre{width:auto;max-width:62%;flex:none;padding:8px 14px;min-height:40px;f
 .frq-b .b{flex:1;min-height:48px;font-weight:800;letter-spacing:.04em;margin:0}
 .frq-b .ghost{background:transparent;color:var(--tx);border:1.5px solid var(--bd)}
 .frq-ok:disabled{opacity:.4}
+
+/* avviso dati non salvati */
+.uns{align-items:center;padding:18px}
+.uns-in{border-radius:22px!important;max-width:420px;padding-bottom:18px!important}
+.uns-in p{margin:10px 0 0;font-size:15px;line-height:1.4}
+.uns-in .uns-q{font-weight:700;margin:6px 0 18px}
