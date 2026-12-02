@@ -504,7 +504,7 @@ function setHtml() {
 <div class="dbt"><button class="b" id="imb">Importa dati</button><input type="file" id="imf" accept=".json,application/json" hidden><button class="b g" id="exf">Esporta backup</button></div>
 <p class="mu" id="imo" role="status"></p>
 <button class="lnk dz" id="clr">Cancella tutti i dati da questo telefono</button>
-<p class="mu ver">Versione dell’app: 26 novembre 2026 (v7)</p>
+<p class="mu ver">Versione dell’app: 2 dicembre 2026 (v8)</p>
 <div class="lb">Tema</div>
 <div class="thg">${Object.entries(THEMES)
     .map(([k, t]) => {
@@ -1994,5 +1994,45 @@ function clean(html) {
   });
   return t.innerHTML;
 }
+
+
+/* ---------- tasto indietro del telefono ----------
+   I menu e le schede non sono pagine vere: senza questo il tasto indietro chiudeva l'app.
+   Ora chiude prima il menu aperto, poi torna al Diario e a oggi, e solo alla fine esce. */
+(() => {
+  let guard = false, skip = 0;
+  const openSheets = () => [...document.querySelectorAll(".sheet")].filter((s) => !s.hidden);
+  const atRest = () => !openSheets().length && tab === "home" && !HD;
+  const sync = () => {
+    if (!atRest() && !guard) {
+      history.pushState({ diario: 1 }, "");
+      guard = true;
+    } else if (atRest() && guard) {
+      guard = false;
+      skip++;
+      history.back();
+    }
+  };
+  addEventListener("popstate", () => {
+    if (skip) { skip--; return; }
+    guard = false;
+    const sh = openSheets();
+    if (sh.length) {
+      const o = sh[sh.length - 1], x = o.querySelector(".frq-x, #shx, #sh2x, #ffx, #pxx, .sh-hd .x");
+      if (x) x.click();
+      else { o.hidden = true; document.body.style.overflow = ""; }
+    } else if (tab !== "home") {
+      tab = "home";
+      render();
+      scrollTo(0, 0);
+    } else if (HD) hdS(0);
+    setTimeout(sync, 0);
+  });
+  let t = 0;
+  new MutationObserver(() => {
+    clearTimeout(t);
+    t = setTimeout(sync, 30);
+  }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden"] });
+})();
 
 init();
